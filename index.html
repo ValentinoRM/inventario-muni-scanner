@@ -68,19 +68,16 @@
 
   <!-- Escáner y Formulario -->
   <div class="card">
-    <label for="area">Área / Oficina Actual (se mantiene fija mientras escaneas)</label>
-    <select id="area" onchange="localStorage.setItem('area_actual', this.value)">
-      <option value="Gerencia Municipal">Gerencia Municipal</option>
-      <option value="Alcaldía">Alcaldía</option>
-      <option value="Informática y Sistemas">Informática y Sistemas</option>
-      <option value="Logística y Abastecimiento">Logística y Abastecimiento</option>
-      <option value="Tesorería">Tesorería</option>
-      <option value="Contabilidad">Contabilidad</option>
-      <option value="Obras y Desarrollo Urbano">Obras y Desarrollo Urbano</option>
-      <option value="Registro Civil">Registro Civil</option>
-      <option value="Rentas y Tributación">Rentas y Tributación</option>
-      <option value="Secretaría General">Secretaría General</option>
-    </select>
+    <label for="area">Área / Oficina Actual (elige de la lista o escribe una nueva)</label>
+    <div class="row">
+      <div style="flex: 4;">
+        <input type="text" id="area" list="listaAreas" placeholder="Ej. Gerencia Municipal o escribe otra..." onchange="guardarArea(this.value)" />
+        <datalist id="listaAreas"></datalist>
+      </div>
+      <div style="flex: 1;">
+        <button type="button" class="btn-outline" onclick="limpiarArea()" title="Cambiar área">🔄</button>
+      </div>
+    </div>
 
     <div class="row" style="margin-bottom: 10px;">
       <div><button class="btn-primary" id="btnCamara" onclick="toggleCamara()">📷 Escanear Código</button></div>
@@ -120,6 +117,25 @@
 </div>
 
 <script>
+  const areasBase = [
+    "Gerencia Municipal",
+    "Alcaldía",
+    "Informática y Sistemas",
+    "Logística y Abastecimiento",
+    "Tesorería",
+    "Contabilidad",
+    "Obras y Desarrollo Urbano",
+    "Registro Civil",
+    "Rentas y Tributación",
+    "Secretaría General",
+    "DEMUNA",
+    "Vaso de Leche / SISFOH",
+    "Seguridad Ciudadana",
+    "Archivo Central"
+  ];
+
+  let areasGuardadas = JSON.parse(localStorage.getItem('inv_areas') || JSON.stringify(areasBase));
+
   let catalogoLocal = {
     "746481870001": "SILLA FIJA DE METAL",
     "746482550021": "SILLA FIJA DE OTRO MATERIAL",
@@ -138,15 +154,38 @@
   let camaraActiva = false;
 
   window.onload = () => {
+    renderizarAreas();
     const savedUrl = localStorage.getItem('gas_url');
-    const savedArea = localStorage.getItem('area_actual');
-    if (savedArea) document.getElementById('area').value = savedArea;
+    const savedArea = localStorage.getItem('area_actual') || 'Gerencia Municipal';
+    document.getElementById('area').value = savedArea;
     if (savedUrl) {
       document.getElementById('scriptUrl').value = savedUrl;
       sincronizarCatalogo(savedUrl);
     }
     renderizarLista();
   };
+
+  function renderizarAreas() {
+    const dl = document.getElementById('listaAreas');
+    dl.innerHTML = areasGuardadas.map(a => `<option value="${a}">`).join('');
+  }
+
+  function guardarArea(val) {
+    const limpia = val.trim();
+    if (!limpia) return;
+    localStorage.setItem('area_actual', limpia);
+    if (!areasGuardadas.some(a => a.toLowerCase() === limpia.toLowerCase())) {
+      areasGuardadas.push(limpia);
+      localStorage.setItem('inv_areas', JSON.stringify(areasGuardadas));
+      renderizarAreas();
+    }
+  }
+
+  function limpiarArea() {
+    const inputArea = document.getElementById('area');
+    inputArea.value = '';
+    inputArea.focus();
+  }
 
   function guardarConfig() {
     const url = document.getElementById('scriptUrl').value.trim();
@@ -205,9 +244,9 @@
           document.getElementById('codigo').value = decodedText.trim();
           buscarEnCatalogo(decodedText.trim());
           if (navigator.vibrate) navigator.vibrate(100);
-          toggleCamara(); // Cierra tras leer para evitar duplicados accidentales
+          toggleCamara();
         }
-      ).catch(err => alert('Error al abrir cámara (requiere HTTPS en iPhone): ' + err));
+      ).catch(err => alert('Error al abrir cámara: ' + err));
       camaraActiva = true;
     } else {
       html5QrCode.stop().then(() => {
@@ -223,11 +262,13 @@
     const codigo = document.getElementById('codigo').value.trim();
     const cantidad = Number(document.getElementById('cantidad').value || 1);
     const nombre = document.getElementById('nombre').value.trim();
-    const area = document.getElementById('area').value;
+    const area = document.getElementById('area').value.trim() || 'Sin Área';
     const observaciones = document.getElementById('observaciones').value.trim();
 
     if (!codigo) return alert('Escanea o ingresa un código (o usa Sin Código S/C).');
     if (!nombre) return alert('Ingresa el nombre del bien.');
+
+    guardarArea(area);
 
     const btn = document.getElementById('btnGuardar');
     btn.disabled = true;
@@ -243,7 +284,6 @@
       sincronizado: false
     };
 
-    // Guardar en catálogo local si es nuevo
     if (codigo !== 'S/C') {
       catalogoLocal[codigo] = nuevoItem.nombre;
     }
@@ -266,7 +306,6 @@
     localStorage.setItem('inv_registros', JSON.stringify(registros));
     renderizarLista();
 
-    // Limpiar campos para el siguiente bien (manteniendo el Área)
     document.getElementById('codigo').value = '';
     document.getElementById('cantidad').value = '1';
     document.getElementById('nombre').value = '';
