@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Inventario Patrimonial - Muni Huamancaca Chico</title>
+  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --primary: #1e3a5f;
+      --accent: #2563eb;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --success: #16a34a;
+      --warning: #d97706;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 40px; }
+    header { background: var(--primary); color: #fff; padding: 14px 16px; text-align: center; position: sticky; top: 0; z-index: 10; box-shadow: 0 2px 6px rgba(0,0,0,0.15); }
+    header h1 { margin: 0; font-size: 1.05rem; }
+    header p { margin: 2px 0 0; font-size: 0.78rem; opacity: 0.85; }
+    .container { max-width: 540px; margin: 14px auto; padding: 0 12px; }
+    .card { background: var(--card); border-radius: 12px; padding: 14px; margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+    label { display: block; font-size: 0.82rem; font-weight: 600; margin-bottom: 4px; color: var(--primary); }
+    input, select, textarea { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem; margin-bottom: 10px; background: #fff; }
+    input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(37,99,235,0.15); }
+    .row { display: flex; gap: 8px; }
+    .row > div { flex: 1; }
+    button { width: 100%; padding: 11px; border: none; border-radius: 8px; font-size: 0.95rem; font-weight: 600; cursor: pointer; transition: opacity 0.15s; }
+    button:active { opacity: 0.8; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-warning { background: var(--warning); color: #fff; }
+    .btn-outline { background: #e2e8f0; color: var(--text); }
+    #reader { width: 100%; border-radius: 8px; overflow: hidden; margin-bottom: 10px; display: none; }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+    .badge-ok { background: #dcfce7; color: #166534; }
+    .badge-warn { background: #fef3c7; color: #92400e; }
+    .item-log { border-bottom: 1px solid #e2e8f0; padding: 8px 0; font-size: 0.85rem; }
+    .item-log:last-child { border-bottom: none; }
+    .status-bar { font-size: 0.8rem; text-align: center; padding: 6px; border-radius: 6px; margin-bottom: 10px; background: #e2e8f0; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Inventario Patrimonial Muni</h1>
+  <p>Municipalidad Distrital de Huamancaca Chico</p>
+</header>
+
+<div class="container">
+  <!-- Configuración de conexión -->
+  <div class="card">
+    <label for="scriptUrl">URL de Google Apps Script (Conexión directa al Sheet)</label>
+    <div class="row">
+      <div style="flex: 3;">
+        <input type="url" id="scriptUrl" placeholder="Pega aquí tu URL .../exec" />
+      </div>
+      <div style="flex: 1;">
+        <button class="btn-outline" onclick="guardarConfig()">Conectar</button>
+      </div>
+    </div>
+    <div id="syncStatus" class="status-bar">Sin conectar — pega la URL del script arriba</div>
+  </div>
+
+  <!-- Escáner y Formulario -->
+  <div class="card">
+    <label for="area">Área / Oficina Actual (se mantiene fija mientras escaneas)</label>
+    <select id="area" onchange="localStorage.setItem('area_actual', this.value)">
+      <option value="Gerencia Municipal">Gerencia Municipal</option>
+      <option value="Alcaldía">Alcaldía</option>
+      <option value="Informática y Sistemas">Informática y Sistemas</option>
+      <option value="Logística y Abastecimiento">Logística y Abastecimiento</option>
+      <option value="Tesorería">Tesorería</option>
+      <option value="Contabilidad">Contabilidad</option>
+      <option value="Obras y Desarrollo Urbano">Obras y Desarrollo Urbano</option>
+      <option value="Registro Civil">Registro Civil</option>
+      <option value="Rentas y Tributación">Rentas y Tributación</option>
+      <option value="Secretaría General">Secretaría General</option>
+    </select>
+
+    <div class="row" style="margin-bottom: 10px;">
+      <div><button class="btn-primary" id="btnCamara" onclick="toggleCamara()">📷 Escanear Código</button></div>
+      <div><button class="btn-warning" onclick="modoSinCodigo()">🏷️ Sin Código (S/C)</button></div>
+    </div>
+
+    <div id="reader"></div>
+
+    <div class="row">
+      <div style="flex: 2;">
+        <label for="codigo">Código Patrimonial</label>
+        <input type="text" id="codigo" placeholder="Ej. 746481870001" oninput="buscarEnCatalogo(this.value)" />
+      </div>
+      <div style="flex: 1;">
+        <label for="cantidad">Cantidad</label>
+        <input type="number" id="cantidad" value="1" min="1" />
+      </div>
+    </div>
+
+    <label for="nombre">Nombre / Denominación del Bien <span id="catBadge"></span></label>
+    <input type="text" id="nombre" placeholder="Se completa solo o escríbelo si es nuevo" />
+
+    <label for="observaciones">Observaciones / Estado / Ubicación</label>
+    <input type="text" id="observaciones" placeholder="Ej. Buen estado, escritorio principal, color plomo..." />
+
+    <button class="btn-success" id="btnGuardar" onclick="registrarBien()">✅ Guardar y Enviar a Google Sheets</button>
+  </div>
+
+  <!-- Historial local y descarga Excel -->
+  <div class="card">
+    <div class="row" style="align-items: center; margin-bottom: 8px;">
+      <div style="flex: 2;"><strong>Registros de esta sesión (<span id="countReg">0</span>)</strong></div>
+      <div style="flex: 1.5;"><button class="btn-outline" onclick="exportarExcel()">📥 Bajar Excel</button></div>
+    </div>
+    <div id="listaRegistros"></div>
+  </div>
+</div>
+
+<script>
+  let catalogoLocal = {
+    "746481870001": "SILLA FIJA DE METAL",
+    "746482550021": "SILLA FIJA DE OTRO MATERIAL",
+    "746482550047": "SILLA FIJA DE OTRO MATERIAL",
+    "952260580005": "PARLANTES EN GENERAL (MAYOR A 1/8 UIT)",
+    "740881870011": "MONITOR PLANO",
+    "740881870022": "MONITOR PLANO",
+    "740895000004": "TECLADO - KEYBOARD",
+    "740899500025": "UNIDAD CENTRAL DE PROCESO - CPU",
+    "740881870026": "MONITOR PLANO",
+    "746481190008": "SILLA FIJA DE MADERA"
+  };
+
+  let registros = JSON.parse(localStorage.getItem('inv_registros') || '[]');
+  let html5QrCode = null;
+  let camaraActiva = false;
+
+  window.onload = () => {
+    const savedUrl = localStorage.getItem('gas_url');
+    const savedArea = localStorage.getItem('area_actual');
+    if (savedArea) document.getElementById('area').value = savedArea;
+    if (savedUrl) {
+      document.getElementById('scriptUrl').value = savedUrl;
+      sincronizarCatalogo(savedUrl);
+    }
+    renderizarLista();
+  };
+
+  function guardarConfig() {
+    const url = document.getElementById('scriptUrl').value.trim();
+    if (!url) return alert('Pega la URL de Google Apps Script primero.');
+    localStorage.setItem('gas_url', url);
+    sincronizarCatalogo(url);
+  }
+
+  async function sincronizarCatalogo(url) {
+    const status = document.getElementById('syncStatus');
+    status.textContent = 'Sincronizando catálogo con Inventario Muni...';
+    try {
+      const res = await fetch(`${url}?action=catalogo`);
+      const data = await res.json();
+      if (data.status === 'ok') {
+        catalogoLocal = { ...catalogoLocal, ...data.catalogo };
+        status.innerHTML = `<span class="badge badge-ok">Conectado</span> Catálogo cargado (${Object.keys(catalogoLocal).length} bienes)`;
+      }
+    } catch (err) {
+      status.innerHTML = `<span class="badge badge-warn">Modo offline</span> No se pudo leer el catálogo remoto, pero puedes seguir escaneando.`;
+    }
+  }
+
+  function buscarEnCatalogo(cod) {
+    const clean = cod.trim();
+    const badge = document.getElementById('catBadge');
+    const inputNombre = document.getElementById('nombre');
+    if (catalogoLocal[clean]) {
+      inputNombre.value = catalogoLocal[clean];
+      badge.innerHTML = '<span class="badge badge-ok">Encontrado en catálogo</span>';
+    } else if (clean.length >= 6 && clean !== 'S/C') {
+      badge.innerHTML = '<span class="badge badge-warn">Código nuevo (se guardará en catálogo)</span>';
+    } else {
+      badge.innerHTML = '';
+    }
+  }
+
+  function modoSinCodigo() {
+    document.getElementById('codigo').value = 'S/C';
+    document.getElementById('nombre').value = '';
+    document.getElementById('nombre').focus();
+    document.getElementById('catBadge').innerHTML = '<span class="badge badge-warn">Bien sin etiqueta</span>';
+  }
+
+  function toggleCamara() {
+    const readerDiv = document.getElementById('reader');
+    const btn = document.getElementById('btnCamara');
+    if (!camaraActiva) {
+      readerDiv.style.display = 'block';
+      btn.textContent = '⏹️ Cerrar Cámara';
+      html5QrCode = new Html5Qrcode("reader");
+      html5QrCode.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 260, height: 120 } },
+        (decodedText) => {
+          document.getElementById('codigo').value = decodedText.trim();
+          buscarEnCatalogo(decodedText.trim());
+          if (navigator.vibrate) navigator.vibrate(100);
+          toggleCamara(); // Cierra tras leer para evitar duplicados accidentales
+        }
+      ).catch(err => alert('Error al abrir cámara (requiere HTTPS en iPhone): ' + err));
+      camaraActiva = true;
+    } else {
+      html5QrCode.stop().then(() => {
+        readerDiv.style.display = 'none';
+        btn.textContent = '📷 Escanear Código';
+        camaraActiva = false;
+      });
+    }
+  }
+
+  async function registrarBien() {
+    const url = localStorage.getItem('gas_url');
+    const codigo = document.getElementById('codigo').value.trim();
+    const cantidad = Number(document.getElementById('cantidad').value || 1);
+    const nombre = document.getElementById('nombre').value.trim();
+    const area = document.getElementById('area').value;
+    const observaciones = document.getElementById('observaciones').value.trim();
+
+    if (!codigo) return alert('Escanea o ingresa un código (o usa Sin Código S/C).');
+    if (!nombre) return alert('Ingresa el nombre del bien.');
+
+    const btn = document.getElementById('btnGuardar');
+    btn.disabled = true;
+    btn.textContent = 'Enviando a Google Sheets...';
+
+    const nuevoItem = {
+      codigo,
+      cantidad,
+      nombre: nombre.toUpperCase(),
+      area,
+      observaciones,
+      fecha: new Date().toLocaleString('es-PE'),
+      sincronizado: false
+    };
+
+    // Guardar en catálogo local si es nuevo
+    if (codigo !== 'S/C') {
+      catalogoLocal[codigo] = nuevoItem.nombre;
+    }
+
+    if (url) {
+      try {
+        await fetch(url, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nuevoItem)
+        });
+        nuevoItem.sincronizado = true;
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    registros.unshift(nuevoItem);
+    localStorage.setItem('inv_registros', JSON.stringify(registros));
+    renderizarLista();
+
+    // Limpiar campos para el siguiente bien (manteniendo el Área)
+    document.getElementById('codigo').value = '';
+    document.getElementById('cantidad').value = '1';
+    document.getElementById('nombre').value = '';
+    document.getElementById('observaciones').value = '';
+    document.getElementById('catBadge').innerHTML = '';
+    btn.disabled = false;
+    btn.textContent = '✅ Guardar y Enviar a Google Sheets';
+  }
+
+  function renderizarLista() {
+    document.getElementById('countReg').textContent = registros.length;
+    const cont = document.getElementById('listaRegistros');
+    cont.innerHTML = registros.map(r => `
+      <div class="item-log">
+        <div><strong>${r.codigo}</strong> — ${r.nombre} (x${r.cantidad})</div>
+        <div style="color:#64748b; font-size:0.78rem;">
+          Área: ${r.area} | ${r.fecha} ${r.sincronizado ? '✅' : '⏳ Local'}
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function exportarExcel() {
+    if (!registros.length) return alert('Aún no hay registros para exportar.');
+    const filas = registros.map(r => ({
+      'Código': r.codigo,
+      'Cantidad': r.cantidad,
+      'Nombre': r.nombre,
+      'Área': r.area,
+      'Fecha': r.fecha,
+      'Observaciones': r.observaciones
+    }));
+    const ws = XLSX.utils.json_to_sheet(filas);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Inventario');
+    XLSX.writeFile(wb, `Inventario_Muni_${new Date().toISOString().slice(0,10)}.xlsx`);
+  }
+</script>
+</body>
+</html>
